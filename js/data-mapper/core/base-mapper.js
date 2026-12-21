@@ -35,6 +35,35 @@
     if (window.__tplReveal) window.__tplReveal(); // 매핑 완료 → 화면 노출(페이드인)
   };
 
+  // 이용안내에서 채널 전용 블록 걷어내기
+  //
+  // 어드민은 블록정보 탭의 켜진 블록을 `[블록명]\n내용` 으로 이어 붙여 `property.usageGuide` 를 만든다.
+  // 2026-12-04 에 생긴 Trip 채널 문구 블록 4개(info_intro 소개 · info_resv 예약안내 ·
+  // info_traffic 교통정보 · info_etc_airbnb 시설안내(에어비앤비))도 어드민이 채널 전용으로
+  // 빼지 않아 이용안내 뒤에 붙는다. 내용이 앞 블록(입퇴실 · 인원추가 · 바베큐 · 애견)을
+  // 통째로 되풀이해서 홈페이지 이용안내가 두세 번 중복으로 보였다(2026-12-07 강릉 수와래).
+  // ⚠️ 블록 머리(`[블록명]`)는 첫 줄이거나 빈 줄 바로 다음 줄이다 — 블록 안 소제목
+  //    (`[주변관광지]` 처럼 머리 바로 아래 붙은 줄)은 머리로 보지 않는다.
+  // ⚠️ 다 걷어내 비면 '' 를 돌려줘 호출부 firstText 가 다음 폴백으로 넘어가게 한다.
+  var CHANNEL_BLOCK_TITLES = ['소개', '예약안내', '교통정보', '시설안내(에어비앤비)'];
+  BaseDataMapper.prototype.stripChannelBlocks = function (value) {
+    if (value === null || value === undefined) return value;
+    var lines = String(value).replace(/\r\n?/g, '\n').split('\n');
+    var out = [];
+    var skipping = false;
+    for (var i = 0; i < lines.length; i++) {
+      var m = /^\[(.+)\]$/.exec(lines[i].trim());
+      if (m && (i === 0 || lines[i - 1].trim() === '')) {
+        skipping = CHANNEL_BLOCK_TITLES.indexOf(m[1].trim()) !== -1;
+      }
+      if (!skipping) out.push(lines[i]);
+    }
+    return out
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  };
+
   // ── 데이터 접근 헬퍼 ──────────────────────────────────────
   BaseDataMapper.prototype.getProperty = function () {
     return (this.data && this.data.property) || {};
@@ -221,7 +250,20 @@
     return list.length > 0 ? list : [fallbackPhone];
   };
 
-  // ── SEO 메타태그 업데이트 ──────────────────────────────────────
+  // ── 객실 ──────────────────────────────────────────────────
+  // 객실명. 백오피스에서 저장한 roomtypes[] 는 {id, images} 만 남아 name 이 없는 경우가 흔하다.
+  // 그때는 같은 id 의 rooms[].name(객실관리 객실명)으로 폴백한다 (D2 · G 와 같은 규칙).
+  BaseDataMapper.prototype.getRoomtypeName = function (roomtype) {
+    if (!roomtype) return '';
+    var own = String(roomtype.name || '').trim();
+    if (own) return own;
+    var rooms = (this.data && this.data.rooms) || [];
+    for (var i = 0; i < rooms.length; i++) {
+      if (rooms[i].id === roomtype.id) return String(rooms[i].name || '').trim();
+    }
+    return '';
+  };
+
   BaseDataMapper.prototype.getRoomGroupName = function (roomtype) {
     return String((roomtype && roomtype.groupName) || '').trim();
   };
@@ -235,7 +277,7 @@
     var self = this;
     var list = roomtypes || [];
     if (!this.hasRoomGroups(list)) {
-      return list.map(function (rt) { return { label: resolveName ? resolveName(rt) : (rt && rt.name) || '', roomtype: rt, roomtypes: [rt] }; });
+      return list.map(function (rt) { return { label: resolveName ? resolveName(rt) : self.getRoomtypeName(rt), roomtype: rt, roomtypes: [rt] }; });
     }
     var seen = {};
     var items = [];
@@ -246,7 +288,7 @@
       // (Room Preview 는 roomtypes[] 전체를 그리므로 영향 없다)
       if (!groupName) return;
 
-      var label = groupName || (resolveName ? resolveName(rt) : (rt && rt.name) || '');
+      var label = groupName || (resolveName ? resolveName(rt) : self.getRoomtypeName(rt));
       if (!String(label).trim()) return;
       var key = groupName ? 'group:' + groupName : 'room:' + rt.id;
       if (!seen[key]) { seen[key] = { label: label, groupName: groupName, roomtype: rt, roomtypes: [rt] }; items.push(seen[key]); }
@@ -283,7 +325,7 @@
     if (this.isLayoutMapEnabled()) return 'layout-map.html';
     var self = this;
     var link = null;
-    this.getRoomMenuItems(roomtypes, function (rt) { return (rt && rt.name) || ''; }).some(function (item) {
+    this.getRoomMenuItems(roomtypes, function (rt) { return self.getRoomtypeName(rt); }).some(function (item) {
       if (!String(self.getRoomMenuLabel(item)).trim()) return false;
       link = self.getRoomMenuLink(item);
       return true;
