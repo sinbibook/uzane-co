@@ -144,7 +144,7 @@
     var preview = nav.querySelector('li:not([data-generated])');
     if (preview) preview.style.display = this.isLayoutMapEnabled() ? '' : 'none';
     var self = this;
-    var roomItems = this.getRoomMenuItems(this.getRoomtypes(), function (rt) { return (rt && rt.name) || ''; });
+    var roomItems = this.getRoomMenuItems(this.getRoomtypes(), function (rt) { return self.getRoomtypeName(rt); });
     // 그룹 안이면 그 그룹의 객실만 펼친다.
     // 헤더/미리보기 메뉴는 그룹명 하나로 접히고 클릭 시 그룹의 첫 객실로 들어가는데,
     // 이 탭까지 접혀 있으면 2번째 객실부터는 UI 로 도달할 방법이 없다.
@@ -156,7 +156,7 @@
     });
     if (activeGroup) {
       roomItems = activeGroup.roomtypes.map(function (rt) {
-        return { label: (rt && rt.name) || '', roomtype: rt, roomtypes: [rt] };
+        return { label: self.getRoomtypeName(rt), roomtype: rt, roomtypes: [rt] };
       });
     }
     roomItems.forEach(function (item) {
@@ -177,47 +177,91 @@
   RoomMapper.prototype.mapInfo = function () {
     var rt = this.getCurrentRoomtype();
     var room = this.getMatchedRoom(rt);
-    setText('[data-room-name]', rt && rt.name);
+    setText('[data-room-name]', this.getRoomtypeName(rt));
     setText('[data-room-structure]', buildRoomStructure(room));
 
-    var interior = this.getInteriorImages(rt);
+    var pieces = this.getPieceImages(rt);
+    var top = pieces.top;
 
-    // 대표 이미지 (fl): interior[0]
+    // 반원 대표 이미지 (fl) — 새 방식은 컨셉 및 외경 1번, 예전 방식은 interior[0]
     var mainEl = document.querySelector('[data-room-image-main]');
     if (mainEl) {
-      if (interior[0] && interior[0].url) {
-        mainEl.style.background = 'url(' + interior[0].url + ') no-repeat center center';
+      mainEl.classList.remove('empty-image-placeholder');
+      mainEl.style.background = '';
+      if (top[0] && top[0].url) {
+        mainEl.style.background = 'url(' + top[0].url + ') no-repeat center center';
       } else {
         ImageHelpers.applyBackgroundPlaceholder(mainEl);
       }
     }
 
-    // 썸네일 (fr): li 배경 (interior[3], interior[4])
-    var thumbs = document.querySelector('[data-room-thumbs]');
-    if (thumbs) {
-      thumbs.querySelectorAll('li').forEach(function (li, i) {
-        var img = interior[i + 3];
+    // 오른쪽 2칸 (fr li 배경 · mobile li img) — 새 방식은 컨셉 및 외경 2·3번,
+    // 예전 방식은 interior[3], [4]. 새 방식에서 원본이 비워 둔 칸은 No Image 없이 칸째 숨긴다.
+    var thumbs = top.slice(1, 3);
+    var thumbsEl = document.querySelector('[data-room-thumbs]');
+    if (thumbsEl) {
+      thumbsEl.querySelectorAll('li').forEach(function (li, i) {
+        var img = thumbs[i];
+        li.classList.remove('empty-image-placeholder');
+        li.style.background = '';
+        li.style.visibility = '';
         if (img && img.url) {
           li.style.background = 'url(' + img.url + ') no-repeat center center';
+        } else if (pieces.isNew) {
+          li.style.visibility = 'hidden';
         } else {
           ImageHelpers.applyBackgroundPlaceholder(li);
         }
       });
     }
 
-    // 썸네일 (mobile): li > img
     var thumbsM = document.querySelector('[data-room-thumbs-m]');
     if (thumbsM) {
-      thumbsM.querySelectorAll('li img').forEach(function (img, i) {
-        var src = interior[i];
+      thumbsM.querySelectorAll('li').forEach(function (li, i) {
+        var img = li.querySelector('img');
+        var src = thumbs[i];
+        li.style.display = '';
+        if (!img) return;
+        img.classList.remove('empty-image-placeholder');
         if (src && src.url) {
           img.src = src.url;
           img.alt = '';
+        } else if (pieces.isNew) {
+          li.style.display = 'none';
         } else {
           ImageHelpers.applyPlaceholder(img);
         }
       });
     }
+  };
+
+  // 조각컷 사진 나누기 — 상단(반원 1 + 오른쪽 2) / 하단(.list)
+  //
+  // 새 방식 (2026-12-14~ 임포트): 크롤러가 원본 조각컷을 전부 컨셉 및 외경에 원본 순서대로 담고,
+  //   앞 몇 장이 상단인지 pages.room[].sections[0].gallery.description 에 `pieces-top:N` 으로 남긴다.
+  //   → 상단 = 외경 앞 N장(최대 3), 하단 = 나머지.
+  // 예전 방식 (표시 없음): 상단 = 내부 사진 1·4·5번째, 하단 = 컨셉 및 외경 전부 (기존 숙소 배치 유지).
+  RoomMapper.prototype.getPieceImages = function (rt) {
+    var exterior = this.getExteriorImages(rt);
+    var topCount = this.getPiecesTopCount(rt);
+    if (topCount === null) {
+      var interior = this.getInteriorImages(rt);
+      return { isNew: false, top: [interior[0], interior[3], interior[4]], bottom: exterior };
+    }
+    var n = Math.min(topCount, 3, exterior.length);
+    return { isNew: true, top: exterior.slice(0, n), bottom: exterior.slice(n) };
+  };
+
+  // pages.room[current].sections[0].gallery.description 의 `pieces-top:N` → N (없으면 null = 예전 방식)
+  RoomMapper.prototype.getPiecesTopCount = function (rt) {
+    if (!rt) return null;
+    var roomPages = this.getPages().room || [];
+    var page = roomPages.filter(function (r) {
+      return String(r.id) === String(rt.id);
+    })[0];
+    var gallery = page && page.sections && page.sections[0] && page.sections[0].gallery;
+    var m = /pieces-top:(\d+)/.exec(String((gallery && gallery.description) || ''));
+    return m ? parseInt(m[1], 10) : null;
   };
 
   // MAPPER: pages.room[matched].sections[0].hero.title → [data-room-intro]
@@ -254,13 +298,50 @@
     }
   };
 
-  // MAPPER: roomtypes[current] 컨셉 및 외경(exterior) → [data-room-gallery] (.list li p배경+img, 레이아웃 유지)
+  // MAPPER: roomtypes[current] 컨셉 및 외경(exterior) 하단 몫 → [data-room-gallery] (.list)
+  //   하단 5장 이상 : 왼쪽 2 + 오른쪽 위 2 + 오른쪽 와이드 1 (5칸 전부)
+  //   하단 3~4장   : 왼쪽 2 + 와이드 1 (오른쪽 위 2칸 숨김, 와이드는 세로 가운데) — 남는 장은 쓰지 않는다
+  //   하단 3장 미만 : 영역째 숨김
+  // li 순서: fl 1·2 → fr 1·2·3(와이드)
+  // 예전 방식 숙소(pieces-top 표시 없음)는 이 규칙 없이 5칸을 순서대로 채우고 빈 칸은 No Image (기존 배치 유지).
   RoomMapper.prototype.mapGallery = function () {
     var gallery = document.querySelector('[data-room-gallery]');
     if (!gallery) return;
-    var exterior = this.getExteriorImages(this.getCurrentRoomtype());
+    var pieces = this.getPieceImages(this.getCurrentRoomtype());
+    if (!pieces.isNew) {
+      this.mapGalleryLegacy(gallery, pieces.bottom);
+      return;
+    }
+    var bottom = pieces.bottom.filter(function (im) {
+      return im && im.url;
+    });
     var lis = gallery.querySelectorAll('li');
+    var layout = bottom.length >= 5 ? 5 : bottom.length >= 3 ? 3 : 0;
+
+    gallery.style.display = layout ? '' : 'none';
+    gallery.classList.toggle('is-3', layout === 3);
+    if (!layout) return;
+
+    // 칸 번호(li index) → 사진 번호
+    var slotToImage = layout === 5 ? [0, 1, 2, 3, 4] : [0, 1, null, null, 2];
     lis.forEach(function (li, i) {
+      var idx = slotToImage[i];
+      var src = idx === null || idx === undefined ? null : bottom[idx];
+      li.style.display = src ? '' : 'none';
+      if (!src) return;
+      var p = li.querySelector('p');
+      var img = li.querySelector('img');
+      if (p) p.style.backgroundImage = 'url(' + src.url + ')';
+      if (img) {
+        img.src = src.url;
+        img.alt = '';
+      }
+    });
+  };
+
+  // 예전 방식 — 컨셉 및 외경을 5칸에 순서대로, 빈 칸은 No Image
+  RoomMapper.prototype.mapGalleryLegacy = function (gallery, exterior) {
+    gallery.querySelectorAll('li').forEach(function (li, i) {
       var p = li.querySelector('p');
       var img = li.querySelector('img');
       var src = exterior[i];
@@ -289,7 +370,7 @@
     var self = this;
     var rooms = (this.data && this.data.rooms) || [];
     var roomtypes = this.getRoomtypes().filter(function (rt) {
-      if (!(rt && rt.name && rt.name.trim())) return false;
+      if (!self.getRoomtypeName(rt)) return false;
       var matched = rooms.filter(function (r) { return r.id === rt.id; })[0];
       return !(matched && matched.status === 'inactive');
     });
@@ -301,7 +382,7 @@
     // 그룹으로 접히는 곳은 헤더 ROOMS 메뉴와 객실 상세 탭뿐이고,
     // 카드는 저마다 자기 객실 상세로 연결한다.
     roomtypes.forEach(function (rt) {
-      var roomLabel = (rt && rt.name) || '';
+      var roomLabel = self.getRoomtypeName(rt);
       if (!String(roomLabel).trim() || !rt) return;
       var thumbs = (rt.images || []).filter(function (img) { return img.category === 'roomtype_thumbnail'; });
       var selected = thumbs.filter(function (t) { return t.isSelected; });

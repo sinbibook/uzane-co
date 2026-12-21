@@ -83,12 +83,13 @@ roomStructures[0] + "/ " + 값≥1인 항목들 나열
 >   하나라도 불충족이면 보정 없이 원본 로고를 그대로 쓴다(기존 동작).
 >   | `data-booking-link` | 예약하기 `<a>` (PC/aside/allmenu + 모바일 플로팅, href 직접 주입) | `property.realtimeBookingId` |
 >   | `data-ybs-button` | YBS `<a>` (PC/MO) | `property.ybsId` (없으면 숨김, `https://www.yapen.co.kr/external?ypIdx={ybsId}`) |
+>   | `data-ybs-badge` | 예약하기 위 「특가」 배지 `<img>` (PC/MO) | `property.ybsId` 가 있을 때만 노출 (기본 숨김) |
 >   | `data-rooms-submenu` | ROOMS 서브메뉴 컨테이너 `<ul>` (3곳) | — (동적 생성 기준점) |
 >   | `data-room-menu-link` | 미리보기 링크 (`/layout-map.html`) | — (동적 생성 앵커, 이 뒤에 객실 `<li>` 추가) |
 >   | `data-facility-menu-link` | SPECIAL 서브메뉴 컨테이너 `<ul>` (3곳) | `property.facilities[].name` (컨테이너 비우고 동적 생성) |
 >   | `data-menu-id="layout-map"` | ROOMS > 미리보기 `<li>`(=layout-map) | `customFields.pages.layoutMap.sections[0].enabled` (섹션 없음 / false면 숨김) |
 >   | `data-rooms-link` | 대메뉴 ROOMS `<a>` (PC lnb / 전체메뉴 2곳, 모바일 aside 는 링크 아님) | `customFields.pages.layoutMap.sections[0].enabled` (켜짐 → `layout-map.html` / 꺼짐 → 첫 객실 상세) |
->   | `data-allmenu-bg` | 전체메뉴(allmenu-wrap) 오버레이 배경 `.bg02` | `property.images[0].thumbnail[isSelected][0].url` (없으면 exterior → placeholder) |
+>   | `data-allmenu-bg` | 전체메뉴(allmenu-wrap) 오버레이 배경 `.bg02` | 홈페이지설정 썸네일 `customFields.property.images[category=property_thumbnail]` → 숙소설정 `property.images[0].thumbnail` → 홈페이지설정 외경 → 숙소설정 외경 → placeholder |
 >   | `data-travel-menu` | ABOUT > 주변관광지 `<li>` (3곳, 오시는길 아래) | `customFields.pages.nearbyAttractions.sections[0].enabled` (false면 숨김) |
 
 - ROOMS 서브메뉴: `customFields.roomtypes[].name` 기준 `<li><a href="room.html?room_id={id}">` 생성.
@@ -310,19 +311,24 @@ hero.images[isSelected] 기준:
 | `data-room-list-nav`       | `#snb_wrap ul`                             | `roomtypes[]` (미리보기 li 뒤 동적 생성, 현재 객실 `active`/`on`). 미리보기 li 는 `layoutMap` 꺼지면 숨김 |
 | `data-room-name`           | info `.btxt` + 표 객실명(PC/모바일)        | `roomtypes[current].name`                                                                            |
 | `data-room-structure`      | info `.stxt` + 표 유형(PC/모바일)          | `rooms[j].roomStructures[0] + "/ " + totalRoomCount 값≥1 한글` (id 매칭)                             |
-| `data-room-image-main`     | info `.fl .img p` (배경)                   | `roomtypes[current]` interior[0]                                                                     |
-| `data-room-thumbs`         | info `.fr ul` (li 배경, 2칸)               | `roomtypes[current]` interior 순서대로                                                               |
-| `data-room-thumbs-m`       | info `.mobile ul` (li>img, 2칸)            | `roomtypes[current]` interior 순서대로                                                               |
+| `data-room-image-main`     | info `.fl .img p` (배경)                   | 새 방식: 컨셉 및 외경 1번째 · 예전 방식: interior[0] (아래 「조각컷」)                                 |
+| `data-room-thumbs`         | info `.fr ul` (li 배경, 2칸)               | 새 방식: 컨셉 및 외경 2·3번째(없는 칸은 숨김) · 예전 방식: interior 4·5번째(`[3]`, `[4]`)             |
+| `data-room-thumbs-m`       | info `.mobile ul` (li>img, 2칸)            | PC 와 같은 사진                                                                                       |
 | `data-room-intro`          | `.inst h3`                                 | `rooms[j].roomInfo` (영문 `.stit`은 정적)                                                            |
 | `data-room-base-occupancy` | 표 기준(PC/모바일)                         | `rooms[j].baseOccupancy`                                                                             |
 | `data-room-max-occupancy`  | 표 최대(PC/모바일)                         | `rooms[j].maxOccupancy`                                                                              |
 | `data-room-size`           | 표 평형(PC)                                | `rooms[j].size + "평"`                                                                               |
 | `data-room-amenities`      | `.table_text` 집기품목(PC/모바일)          | `rooms[j].amenities.join(', ')`                                                                      |
-| `data-room-gallery`        | `.list` (li p배경+img 순서 주입, 5칸 고정) | `roomtypes[current]` 컨셉 및 외경(`roomtype_exterior`, isSelected) 순서대로 (scaleAni 레이아웃 유지) |
+| `data-room-gallery`        | `.list` (li p배경+img, 5칸)                | 새 방식: 컨셉 및 외경 중 상단에 쓰고 남은 장, 장수별 배치 · 예전 방식: 컨셉 및 외경을 5칸에 순서대로 |
 | `data-room-list-slides`    | `.main_room .preivew .swiper-wrapper`      | `roomtypes[]` (+rooms id매칭 구조, 미리보기 슬라이더)                                                |
 | `data-booking-link`        | info 예약하기 `<a>`                        | `property.realtimeBookingId` (header-footer-mapper 공통 처리)                                        |
 | `data-room-floorplan-section` | `.room_floorplan` (제목 없음, 이미지 한 장) | 평면도 이미지가 없으면 **섹션 전체 미노출** |
 | `data-room-floorplan-image` | `.room_floorplan img` | 원본 객실 상세의 평면도 영역에서 크롤링된 이미지 |
+
+**조각컷 (2026-12-14)** — `pages.room[].sections[0].gallery.description` 에 `pieces-top:N` 이 있으면 새 방식이다.
+크롤러가 원본 조각컷(상단 반원 1 + 오른쪽 2, 하단 `.list`)을 전부 컨셉 및 외경에 원본 순서대로 담고, 앞 N장(최대 3)이 상단이다.
+하단 몫이 5장 이상이면 왼쪽 2 + 오른쪽 위 2 + 와이드 1, 3~4장이면 왼쪽 2 + 와이드 1(`.list.is-3`, 와이드는 왼쪽 두 장 높이만큼 늘림),
+3장 미만이면 `.list` 를 숨긴다. 표시가 없는 예전 임포트분은 상단 = 내부 사진, 하단 = 외경 5칸 그대로다(재임포트해야 바뀜).
 
 - 이미지 영역은 각 영역이 지정한 category(hero/info=interior, 갤러리=exterior, 미리보기=thumbnail)에서 `isSelected` 이미지를 순서대로 채우며, 없으면 `ImageHelpers` empty placeholder.
 
@@ -359,7 +365,7 @@ hero.images[isSelected] 기준:
 | `data-facility-name`        | `.special_wrap .info .txt .stxt`          | `facilities[current].name` (영문 `.btxt`='SPECIAL' 정적)                                                                 |
 | `data-facility-description` | `.special_wrap .info .ctxt p`             | `pages.facility[current.id].sections[0].about.title` 우선, 없으면 `facilities[current].description` fallback (\n→`<br>`) |
 | `data-facility-image`       | `.special_wrap .info .img p` (배경)       | `facilities[current].images[isSelected][0].url` (없으면 placeholder)                                                     |
-| `data-facility-gallery`     | `.special_wrap .list`                     | `facilities[current].images[isSelected]` (각 li p배경 순서대로)                                                          |
+| `data-facility-gallery`     | `.special_wrap .list`                     | `facilities[current].images[isSelected][1]`, `[2]` (조각컷 2칸, `[0]` 은 타원형 칸)                                     |
 | `data-index-special-slides` | `.main_special .spec-img .swiper-wrapper` | `property.facilities[]` (이미지 슬라이더, index와 동일)                                                                  |
 | `data-index-special-titles` | `.main_special .spec-tit`                 | `facilities[]` (stxt=name)                                                                                               |
 | `data-index-special-texts`  | `.main_special .spec-txt .swiper-wrapper` | `facilities[]` (`SPECIAL 0N` 번호만, 설명 미노출)                                                                                        |
@@ -377,30 +383,31 @@ hero.images[isSelected] 기준:
 | `data-reservation-hero-slides`       | `.sub_visual .svisual .swiper-wrapper` | `pages.reservation.sections[0].hero.images[isSelected]` (배경 슬라이드)                                |
 | `data-reservation-title`             | `.sub_title .sub_txt`                  | `pages.reservation.sections[0].hero.title` (없으면 `예약시 참고하실 내용을 안내해 드립니다.` fallback) |
 | `data-booking-link`                  | `#snb_wrap` 예약하기 `<a>`             | `property.realtimeBookingId` (header-footer-mapper 공통 처리)                                          |
-| `data-reservation-checkin-info`      | 이용안내 dd `<p>` (입퇴실)             | `[입퇴실안내]` 라벨 + `property.checkin`/`checkout`/`checkInOutInfo`                                   |
+| `data-reservation-checkin-info`      | 이용안내 dd `<p>` (입퇴실)             | `checkInOutInfo` (없으면 `checkin`/`checkout` 으로 `[입퇴실안내]` 생성). `usageGuide` 에 이미 들어 있으면 숨김 |
 | `data-reservation-usage-guide`       | 이용안내 dd `<p>` (이용)               | `property.usageGuide` (\n→`<br>`)                                                                      |
-| `data-reservation-reservation-guide` | 이용안내 dd `<p>` (예약)               | `property.reservationGuide` (\n→`<br>`)                                                                |
+| `data-reservation-reservation-guide` | 이용안내 dd `<p>` (예약)               | `property.reservationGuide` (\n→`<br>`). `usageGuide` 에 같은 내용이 있으면 숨김                        |
 | `data-reservation-refund-policies`   | 환불안내 dd                            | `property.refundPolicies[]` (동적: `* 이용일 N일 이전 취소시 R% 환불`)                                 |
 
 - snb 이용안내 항목은 현재 페이지라 정적 active. 환불 당일(`refundProcessingDays===0`)은 `* 당일 취소시 R% 환불`.
 
 ## nearby-attractions.html (주변여행지)
 
-> main.html의 hero(`sub_visual svisual`) + about(`main_about`) 시각 언어 재사용. about은 **블록 배열**이라 블록마다 한 행을 동적 생성한다. 섹션 `enabled=false`면 `404.html`로 리다이렉트(표준 동작).
+> main.html의 hero(`sub_visual svisual`) 구조 + 원본 travel.html 의 카드(`tour_wrap`). about은 **블록 배열**이라 블록마다 카드 하나를 동적 생성한다. 섹션 `enabled=false`면 `404.html`로 리다이렉트(표준 동작).
 
 | data-\* 속성                      | 요소                                   | JSON 경로                                                                          |
 | --------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------- |
 | `data-nearby-hero-slides`         | `.sub_visual .svisual .swiper-wrapper` | `pages.nearbyAttractions.sections[0].hero.images[isSelected]` (배경 슬라이드)      |
-| `data-nearby-about-blocks`        | `#content` 블록 컨테이너               | `pages.nearbyAttractions.sections[0].about[]` (블록마다 `.main_about` 생성)        |
+| `data-nearby-about-blocks`        | `#content` 블록 컨테이너               | `pages.nearbyAttractions.sections[0].about[]` (블록마다 카드 `li` 생성)           |
 | `data-nearby-closing-description` | 푸터 위 `.main_reserve .cont p`        | `pages.index.sections[0].closing.description` (index/main 공용, 배경 real_bg 정적) |
 | `data-booking-link`               | 클로징 예약하기 `<a>`                  | `property.realtimeBookingId` (header-footer-mapper 공통 처리)                      |
 
-- 각 about 블록(`.main_about > .cont > .fl/.fr`) 매핑:
-  - `.fl .img` (배경) ← `block.images[isSelected][0].url` (없으면 empty placeholder) — **이미지**
-  - `.fr .txt .btxt` ← `block.title` — **타이틀**
-  - `.fr .txt .stxt.mg60t` ← `block.description` (\n→`<br>`, 없으면 생략) — **설명**
-  - `.fr .txt .stxt.cap.mg40t` ← `block.images[isSelected][0].description` (없으면 생략) — **이미지설명**
-- 레이아웃은 전 블록 동일(이미지 좌/텍스트 우). 좌우 교차가 필요하면 별도 CSS 추가 필요.
+- 각 about 블록(`.tour_wrap .list li > .vc`) 매핑 — 원본 travel.html 과 같은 흰 카드 2열(모바일 1열) + 테이프:
+  - `.img p` (배경) ← `block.images[isSelected][0].url` (없으면 empty placeholder) — **이미지**
+  - `.txt .btxt` ← `block.title` (없으면 생략) — **타이틀**
+  - `.txt .stxt` ← `block.images[isSelected][0].description` (없으면 생략) — **이미지설명**
+  - `.txt .ctxt p` ← `block.description` (\n→`<br>`, 없으면 생략) — **설명**
+- 히어로 이미지가 1장이면 화살표·페이징(`.visual_control`)을 숨긴다 (원본에 없음).
+- ABOUT 서브탭(`#snb_wrap`)은 외부풍경 · 주변관광지 · 오시는길. main / directions 의 주변관광지 탭은 `data-travel-menu` 라 `enabled=false` 면 안 나온다.
 - **메뉴 노출/404**: 헤더 ABOUT > 주변관광지(`data-travel-menu`)는 `nearbyAttractions.enabled=false`면 숨김. 매퍼는 `sections[0]` 없음 또는 `enabled=false`면 **무조건** `404.html`로 리다이렉트(c/l/e 동일, preview 포함). `layout-map`도 동일 방식(`layoutMap.enabled`, `isLayoutMapEnabled()`).
 
 ## 팝업 (popup)

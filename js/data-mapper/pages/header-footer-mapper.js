@@ -27,6 +27,30 @@
   // 로고 색상 보정을 적용할 최소 투명 픽셀 비율 (미만이면 사각 배경 로고로 보고 원본 유지)
   var LOGO_MIN_TRANSPARENT_RATIO = 0.15;
 
+  // 백오피스가 전달한 실시간 달력 링크가 http(s) URL일 때만 푸터에 노출한다.
+  function mapFooterCalendar(data) {
+    var homepageFields = data && data.homepage && data.homepage.customFields;
+    var fields = homepageFields || (data && data.customFields) || {};
+    var raw = fields.footer && fields.footer.calendarUrl;
+    var value = typeof raw === 'string' ? raw.trim() : '';
+    var valid = false;
+    if (/^https?:\/\//i.test(value)) {
+      try {
+        var parsed = new URL(value);
+        valid = (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname;
+      } catch (error) {
+        valid = false;
+      }
+    }
+    document.querySelectorAll('[data-calendar-wrap]').forEach(function (el) {
+      el.style.display = valid ? '' : 'none';
+    });
+    document.querySelectorAll('[data-calendar-link]').forEach(function (el) {
+      if (valid) el.setAttribute('href', value);
+      else el.removeAttribute('href');
+    });
+  }
+
   function HeaderFooterMapper() {
     BaseDataMapper.call(this);
   }
@@ -45,15 +69,27 @@
     this.mapPageToggles();
     this.mapAllmenuBg();
     this.mapFooter();
+    mapFooterCalendar(this.data);
     // SEO: homepage.seo → title + description/keywords + 네이버/구글 사이트 인증 (전 페이지 공통)
     this.updateMetaTags();
   };
 
-  // 숙소 대표이미지: property.images[0].thumbnail[isSelected][0] (없으면 exterior)
+  // 숙소 대표이미지 (전체메뉴 배경). 홈페이지설정에서 올린 사진을 숙소설정 사진보다 먼저 쓴다.
+  //   1. homepage.customFields.property.images[category=property_thumbnail]  ← 홈페이지설정 썸네일
+  //   2. property.images[0].thumbnail                                        ← 숙소설정 썸네일
+  //   3. homepage.customFields.property.images[category=property_exterior]   ← 홈페이지설정 외경
+  //   4. property.images[0].exterior                                         ← 숙소설정 외경
+  // ⚠️ 예전에는 2·4 만 읽어서 홈페이지설정에서 썸네일을 바꿔도 배경이 그대로였다.
   HeaderFooterMapper.prototype.getRepresentativeImage = function () {
     var images = (this.getProperty().images || [])[0] || {};
+    var cfImages = (this.getCustomFields().property || {}).images || [];
+    var byCategory = function (category) {
+      return cfImages.filter(function (img) { return img && img.category === category; });
+    };
     return (
+      this.getFirstSelectedImage(byCategory('property_thumbnail')) ||
       this.getFirstSelectedImage(images.thumbnail || []) ||
+      this.getFirstSelectedImage(byCategory('property_exterior')) ||
       this.getFirstSelectedImage(images.exterior || [])
     );
   };
@@ -169,8 +205,12 @@
   };
 
   // MAPPER: property.ybsId → [data-ybs-button] (없으면 숨김)
+  //                        → [data-ybs-badge] 예약하기 위 「특가」 배지 (운영 요청: YBS 가 켜진 숙소만)
   HeaderFooterMapper.prototype.mapYbs = function () {
     var ybsId = this.getProperty().ybsId;
+    document.querySelectorAll('[data-ybs-badge]').forEach(function (el) {
+      el.style.display = ybsId ? '' : 'none';
+    });
     document.querySelectorAll('[data-ybs-button]').forEach(function (el) {
       if (!ybsId) {
         el.style.display = 'none';
@@ -270,7 +310,7 @@
   // MAPPER: roomtypes[].name → [data-rooms-submenu] (data-room-menu-link 앵커 뒤에 li 동적 생성)
   HeaderFooterMapper.prototype.mapRoomMenu = function () {
     var self = this;
-    var roomItems = this.getRoomMenuItems(this.getRoomtypes(), function (rt) { return (rt && rt.name) || ''; });
+    var roomItems = this.getRoomMenuItems(this.getRoomtypes(), function (rt) { return self.getRoomtypeName(rt); });
     document.querySelectorAll('[data-rooms-submenu]').forEach(function (container) {
       container.querySelectorAll('[data-generated="room"]').forEach(function (li) { li.remove(); });
       roomItems.forEach(function (item) {
@@ -281,6 +321,8 @@
         var a = document.createElement('a');
         a.href = self.getRoomMenuLink(item);
         a.textContent = name;
+        // 긴 객실명은 CSS 로 한 줄 말줄임한다 — 전체 이름은 툴팁으로 보여준다
+        a.title = name;
         li.appendChild(a);
         container.appendChild(li);
       });
@@ -376,19 +418,31 @@
   // 프리뷰는 같은 페이지에서 다시 매핑하므로 매번 표시 상태를 되돌린다.
   HeaderFooterMapper.prototype.mapFooterRuralStayMark = function () {
     var footer = this.getCustomFields().footer || {};
-    var mark = footer.ruralStayMark;
-    var markUrl = mark && mark.url ? String(mark.url) : '';
+    var footerMarks = footer;
+    var marks = Array.isArray(footerMarks.ruralStayMarks)
+      ? footerMarks.ruralStayMarks.slice(0, 3)
+      : [footerMarks.ruralStayMark];
+    var markUrl = marks.some(function (mark) { return mark && mark.url; });
 
     document.querySelectorAll('[data-footer-rural-stay-mark-wrap]').forEach(function (wrap) {
       wrap.style.display = markUrl ? '' : 'none';
     });
-    document.querySelectorAll('[data-footer-rural-stay-mark]').forEach(function (img) {
-      if (!markUrl) {
-        img.removeAttribute('src');
-        return;
-      }
-      img.src = markUrl;
-      img.alt = (mark.description && String(mark.description).trim()) || '농어촌민박사업자';
+    document.querySelectorAll('[data-footer-rural-stay-mark-wrap]').forEach(function (wrap) {
+      var images = wrap.querySelectorAll('[data-footer-rural-stay-mark]');
+      var count = marks.filter(function (mark) { return mark && mark.url; }).length;
+      images.forEach(function (img, index) {
+        var mark = marks[index];
+        var url = mark && mark.url ? String(mark.url) : '';
+        img.style.display = url ? 'inline-block' : 'none';
+        img.style.maxWidth = count > 1 ? 'calc((100% - ' + 12 * (count - 1) + 'px) / ' + count + ')' : '';
+        img.style.marginLeft = url && marks.slice(0, index).some(function (prev) { return prev && prev.url; }) ? '12px' : '';
+        if (!url) {
+          img.removeAttribute('src');
+          return;
+        }
+        img.src = url;
+        img.alt = (mark.description && String(mark.description).trim()) || '농어촌민박사업자';
+      });
     });
   };
 
